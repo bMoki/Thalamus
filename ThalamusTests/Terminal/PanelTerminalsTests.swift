@@ -86,10 +86,13 @@ private func isAlive(_ pid: pid_t) -> Bool {
     let terminals = PanelTerminals(shell: "/bin/sh")
     let row = anyRow()
     let terminal = terminals.open(for: row, in: folder)
+    #expect(await eventually { isAlive(terminal.pid) })
+    let pid = terminal.pid
 
     type("exit\n", into: terminal)
 
     #expect(await eventually { terminals.terminals(of: row).isEmpty })
+    #expect(await eventually { !isAlive(pid) })
 }
 
 @MainActor

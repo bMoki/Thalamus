@@ -171,8 +171,9 @@ final class GitChangesModel {
     nonisolated private static func survey(_ root: URL) async -> RepoSurvey {
         async let branchOut = GitCommand.run(["rev-parse", "--abbrev-ref", "HEAD"], in: root)
         async let statusOut = GitCommand.run(
-            ["status", "--porcelain=v1", "-z", "--untracked-files=all"], in: root)
-        async let collapsedOut = GitCommand.run(["status", "--porcelain=v1", "-z"], in: root)
+            ["--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all"], in: root)
+        async let collapsedOut = GitCommand.run(
+            ["--no-optional-locks", "status", "--porcelain=v1", "-z"], in: root)
         let branch = (await branchOut)?.trimmingCharacters(in: .whitespacesAndNewlines)
         let status = await statusOut ?? ""
         let dirs = GitParsing.statusEntries(fromPorcelain: await collapsedOut ?? "")
@@ -190,10 +191,10 @@ final class GitChangesModel {
         var diffs: [String: [GitDiffLine]] = [:]
         if entries.contains(where: { $0.state != .untracked }) {
             var output = await GitCommand.run(
-                ["diff", "HEAD", "--no-color", "--no-ext-diff", "--unified=2"], in: root)
+                ["diff-index", "-p", "-M", "--no-color", "--no-ext-diff", "--unified=2", "HEAD"], in: root)
             if output == nil {
                 output = await GitCommand.run(
-                    ["diff", "--no-color", "--no-ext-diff", "--unified=2"], in: root)
+                    ["diff-files", "-p", "-M", "--no-color", "--no-ext-diff", "--unified=2"], in: root)
             }
             diffs = GitParsing.fileDiffs(fromUnified: String((output ?? "").prefix(400_000)))
         }
