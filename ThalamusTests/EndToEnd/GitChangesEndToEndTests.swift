@@ -82,3 +82,37 @@ private func withEditedRepository(_ body: (URL) async throws -> Void) async thro
         #expect(chat.locationSummary == repository.lastPathComponent + " · branch feature/e2e")
     }
 }
+
+private func gitMetadataEvents(in repository: URL, during action: () async throws -> Void) async throws -> [String] {
+    let changes = FolderWatcher.changes(in: repository, latency: 0.05)
+    let seen = Task {
+        var batches: [(at: ContinuousClock.Instant, paths: [String])] = []
+        for await paths in changes { batches.append((.now, paths)) }
+        return batches
+    }
+    try await Task.sleep(for: .seconds(1))
+    let start = ContinuousClock.now
+    try await action()
+    try await Task.sleep(for: .seconds(1))
+    seen.cancel()
+    return await seen.value.filter { $0.at >= start }.flatMap(\.paths)
+        .filter { $0.hasSuffix("/.git") || $0.contains("/.git/") }
+}
+
+@Test func loadingThePanelWritesNothingUnderGit() async throws {
+    try await withEditedRepository { repository in
+        try await git(["commit", "-q", "-m", "greeting", "App.swift"], in: repository)
+        try await Task.sleep(for: .seconds(1.1))
+        try write("let greeting = \"olá\"\nprint(greeting)\n", to: "App.swift", in: repository)
+
+        let panelEvents = try await gitMetadataEvents(in: repository) {
+            await GitChangesModel().load(directory: repository)
+        }
+        #expect(panelEvents.isEmpty)
+
+        let statusEvents = try await gitMetadataEvents(in: repository) {
+            try await git(["status", "--porcelain"], in: repository)
+        }
+        #expect(!statusEvents.isEmpty)
+    }
+}
